@@ -22,12 +22,11 @@ An interactive performance analysis and monitoring dashboard for Solar Collector
 
 ```
 solar-dashboard/
-├── FINAL_OPEN_LOOP_DATA_DASHBOARD.xlsx  # Dataset
-├── secondDASHBOARD.py                   # Core Streamlit dashboard script
-├── app.py                             # Streamlit Cloud entry point
-├── requirements.txt                   # Python dependencies
-├── .gitignore                         # Files ignored by git
-└── README.md                          # Project documentation
+├── FINAL_OPEN_LOOP_DATA_DASHBOARD.xlsx  # Dataset (5 flow-rate sheets + Notes)
+├── app.py                               # Core Streamlit dashboard & forecasting app
+├── requirements.txt                     # Python dependencies
+├── .gitignore                           # Files ignored by git
+└── README.md                            # Project documentation
 ```
 
 ---
