@@ -24,10 +24,30 @@ An interactive performance analysis and monitoring dashboard for Solar Collector
 solar-dashboard/
 ├── FINAL_OPEN_LOOP_DATA_DASHBOARD.xlsx  # Dataset (5 flow-rate sheets + Notes)
 ├── app.py                               # Core Streamlit dashboard & forecasting app
+├── ui_themes.py                         # 5 light UI designs (tokens, CSS, hero, Plotly styling)
+├── .streamlit/config.toml               # Forces the light base theme
 ├── requirements.txt                     # Python dependencies
 ├── .gitignore                           # Files ignored by git
 └── README.md                            # Project documentation
 ```
+
+---
+
+## 🎨 Interface
+
+Editorial light theme (paper-white, serif headlines, monospace numbers), set in `ui_themes.py`.
+Page flow: **context strip → key indicators → performance charts → Explore** (collapsed chart builder and data table).
+Sidebar: **Flow rate** (one slider/exact value, or compare several), **Display** (aggregation, forecast horizon) and **Data** (workbook, tucked away).
+Other designs are still in `ui_themes.py`: set `DEFAULT_DESIGN` (1-5) and `SHOW_DESIGN_SWITCHER = True` in `app.py` to try them.
+
+---|------|------|
+| 1 | Daylight (default) | Clean white analytics workspace, blue accent |
+| 2 | Sunrise | Warm cream, golden-hour hero, serif headings, pill tabs |
+| 3 | Editorial | Paper-white lab notebook, hairlines, mono data |
+| 4 | Aurora Glass | Frosted-glass panels over a pastel gradient |
+| 5 | Eco Fresh | Sage canvas, deep-forest sidebar, green hero |
+
+To lock one in, edit `DEFAULT_DESIGN` and set `SHOW_DESIGN_SWITCHER = False` at the top of `app.py`.
 
 ---
 

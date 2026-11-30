@@ -27,6 +27,9 @@ from plotly.subplots import make_subplots
 from sklearn.linear_model import LinearRegression, Ridge
 from sklearn.preprocessing import StandardScaler
 
+import ui_themes
+from ui_themes import THEMES
+
 # =============================================================================
 # 0.  CONSTANTS
 # =============================================================================
@@ -47,9 +50,26 @@ ETA_MAX = 0.85                    # physical ceiling for collector efficiency
 T_OUT_MAX = 95.0                  # open loop: water cannot exceed ~boiling
 EXACT_EXCEL_LPMS = (0.5, 0.75, 1.0, 1.5, 2.0)
 
+# ---- UI design --------------------------------------------------------------------------------
+DEFAULT_DESIGN = 3            # 1 Daylight · 2 Sunrise · 3 Editorial · 4 Aurora Glass · 5 Eco Fresh
+SHOW_DESIGN_SWITCHER = False  # set False once you have picked your favourite design
+
 CIRC_COLOR, FLAT_COLOR = "#EF553B", "#636EFA"
 TIN_COLOR, AMB_COLOR, FLUX_COLOR = "#00CC96", "#FFA15A", "#AB63FA"
+CIRC_DARK, FLAT_DARK = "#B22222", "#1F2FB5"
 PALETTE = px.colors.qualitative.Plotly + px.colors.qualitative.D3
+THEME: dict = THEMES[DEFAULT_DESIGN]
+
+
+def apply_theme(n: int) -> None:
+    """Point every colour constant used by the charts at the chosen design."""
+    global THEME, CIRC_COLOR, FLAT_COLOR, TIN_COLOR, AMB_COLOR, FLUX_COLOR, CIRC_DARK, FLAT_DARK, PALETTE
+    THEME = THEMES[n]
+    CIRC_COLOR, FLAT_COLOR = THEME["circ"], THEME["flat"]
+    TIN_COLOR, AMB_COLOR, FLUX_COLOR = THEME["tin"], THEME["amb"], THEME["flux"]
+    CIRC_DARK, FLAT_DARK = ui_themes.darker(CIRC_COLOR), ui_themes.darker(FLAT_COLOR)
+    PALETTE = ui_themes.palette(THEME)
+
 
 COLLECTORS = ("Circular", "Flat")
 PERF_BASES = ["TempDiff", "Qu_W", "InputHeat", "Efficiency", "SolarFraction", "PressureDrop"]
@@ -536,10 +556,11 @@ _NEW_ST = tuple(int(x) for x in re.findall(r"\d+", st.__version__)[:2]) >= (1, 5
 
 
 def show_fig(fig: go.Figure, key: str):
+    ui_themes.plotly_style(fig, THEME)
     if _NEW_ST:
-        st.plotly_chart(fig, width="stretch", key=key)
+        st.plotly_chart(fig, width="stretch", key=key, theme=None)
     else:
-        st.plotly_chart(fig, use_container_width=True, key=key)
+        st.plotly_chart(fig, use_container_width=True, key=key, theme=None)
 
 
 def show_df(df: pd.DataFrame, **kw):
@@ -553,9 +574,9 @@ def _style(fig: go.Figure, title: str, ytitle: str, xtitle: str, order=None, hei
     fig.update_layout(title=dict(text=title, font=dict(size=15)), hovermode="x unified",
                       height=height, margin=dict(l=8, r=8, t=55, b=8),
                       legend=dict(orientation="h", yanchor="bottom", y=1.0, xanchor="right", x=1),
-                      xaxis_title=xtitle, yaxis_title=ytitle)
+                      xaxis_title=None, yaxis_title=ytitle)
     if order is not None:
-        fig.update_xaxes(type="category", categoryorder="array", categoryarray=order)
+        fig.update_xaxes(type="category", categoryorder="array", categoryarray=order, tickangle=-90)
     return fig
 
 
@@ -601,9 +622,9 @@ def standard_figures(df: pd.DataFrame, xcol: str, agg: str, sort_col: str) -> li
     f.add_trace(go.Bar(x=x, y=g["Qu_W_Circular"], name="Qu Circular (W)", marker_color=CIRC_COLOR, opacity=0.85), secondary_y=False)
     f.add_trace(go.Bar(x=x, y=g["Qu_W_Flat"], name="Qu Flat (W)", marker_color=FLAT_COLOR, opacity=0.85), secondary_y=False)
     f.add_trace(go.Scatter(x=x, y=g["Efficiency_Circular"], mode="lines+markers", name="Eff Circular (%)",
-                           line=dict(color="#B22222", width=3, dash="dash")), secondary_y=True)
+                           line=dict(color=CIRC_DARK, width=3, dash="dash")), secondary_y=True)
     f.add_trace(go.Scatter(x=x, y=g["Efficiency_Flat"], mode="lines+markers", name="Eff Flat (%)",
-                           line=dict(color="#1F2FB5", width=3, dash="dash")), secondary_y=True)
+                           line=dict(color=FLAT_DARK, width=3, dash="dash")), secondary_y=True)
     f.update_layout(barmode="group")
     _style(f, f"Useful Heat (bars) & Efficiency (lines) vs {xt} ({w})", "Useful heat Qu (W)", xt, order)
     f.update_yaxes(title_text="Useful heat Qu (W)", secondary_y=False)
@@ -698,21 +719,11 @@ def build_custom_figure(d: pd.DataFrame, ctype: str, xs: list[str], ys: list[str
 # =============================================================================
 # 4.  UI BUILDING BLOCKS
 # =============================================================================
-CSS = """
-<style>
-.kpi{padding:14px 16px;border-radius:12px;background:var(--secondary-background-color,rgba(128,128,128,.12));
-     margin-bottom:10px;min-height:118px}
-.kpi-t{font-size:.76rem;opacity:.75;text-transform:uppercase;letter-spacing:.05em;font-weight:600}
-.kpi-v{font-size:1.5rem;font-weight:700;line-height:1.4}
-.kpi-s{font-size:.78rem;opacity:.7}
-.kpi-v small{font-size:.8rem;opacity:.65;font-weight:500;margin:0 2px}
-</style>
-"""
 
 
-def _card(title: str, big: str, sub: str, accent: str) -> str:
-    return (f'<div class="kpi" style="border-left:6px solid {accent}"><div class="kpi-t">{title}</div>'
-            f'<div class="kpi-v">{big}</div><div class="kpi-s">{sub}</div></div>')
+def _card(title: str, big: str, sub: str, accent: str, icon: str = "") -> str:
+    return (f'<div class="kpi" style="--kc:{accent}"><div class="kpi-top"><span class="kpi-ico">{icon}</span>'
+            f'<span class="kpi-t">{title}</span></div><div class="kpi-v">{big}</div><div class="kpi-s">{sub}</div></div>')
 
 
 def kpi_cards(df: pd.DataFrame):
@@ -723,21 +734,21 @@ def kpi_cards(df: pd.DataFrame):
     m = df.mean(numeric_only=True)
     cards = [
         _card("Peak Outlet Temp – Circular", f"{rc['Tout_Circular']:.1f} °C",
-              f"{rc['Time']} · {rc['Flow_Rate']} · {str(rc['Month']).split(' ')[0]}", CIRC_COLOR),
+              f"{rc['Time']} · {rc['Flow_Rate']} · {str(rc['Month']).split(' ')[0]}", CIRC_COLOR, "🌡️"),
         _card("Peak Outlet Temp – Flat", f"{rf['Tout_Flat']:.1f} °C",
-              f"{rf['Time']} · {rf['Flow_Rate']} · {str(rf['Month']).split(' ')[0]}", FLAT_COLOR),
+              f"{rf['Time']} · {rf['Flow_Rate']} · {str(rf['Month']).split(' ')[0]}", FLAT_COLOR, "🌡️"),
         _card("Avg Thermal Efficiency", pair(m["Efficiency_Circular"], m["Efficiency_Flat"], ".1f") + " %",
-              "Circular vs Flat", "#00CC96"),
+              "Circular vs Flat", TIN_COLOR, "⚡"),
         _card("Avg Useful Heat", pair(m["Qu_W_Circular"], m["Qu_W_Flat"], ".0f") + " W",
-              "Circular vs Flat", "#FFA15A"),
+              "Circular vs Flat", AMB_COLOR, "☀️"),
         _card("Avg Pressure Drop", pair(m["PressureDrop_Circular"], m["PressureDrop_Flat"], ".2f") + " Pa",
-              "Circular vs Flat", "#AB63FA"),
+              "Circular vs Flat", FLUX_COLOR, "💧"),
     ]
     for col, html in zip(st.columns(5), cards):
         col.markdown(html, unsafe_allow_html=True)
 
 
-def custom_builder(
+def _custom_builder_inner(
     df_scope: pd.DataFrame,
     hist: pd.DataFrame,
     params: dict,
@@ -747,63 +758,36 @@ def custom_builder(
     sort_col: str,
     weather_override: pd.DataFrame | None = None,
 ):
-    st.subheader("🛠️ Custom Graph Builder")
-
-    c_lpm1, c_lpm2, c_type, c_norm = st.columns([1.1, 1.3, 1.0, 0.9])
-    lpm_mode = c_lpm1.radio(
-        "LPM selection mode",
-        ["Single LPM (0–2.5)", "Sweep / Multi-LPM"],
-        horizontal=True,
-        key=f"{prefix}_lpm_mode",
-    )
-
-    if lpm_mode == "Single LPM (0–2.5)":
-        default_val = float(sidebar_lpms[0]) if sidebar_lpms else 1.0
-        chosen_lpm = c_lpm2.slider(
-            "Flow rate (0.00 – 2.50 LPM)",
-            min_value=0.00,
-            max_value=2.50,
-            value=min(2.50, max(0.00, round(default_val, 2))),
-            step=0.01,
-            key=f"{prefix}_custom_lpm_slider",
-        )
-        local_lpms = [chosen_lpm]
-    else:
-        sweep_str = c_lpm2.text_input(
-            "Comma-separated LPMs (0 to 2.5)",
-            value=", ".join(f"{x:g}" for x in sidebar_lpms),
-            help="Enter any values in 0–2.5 LPM (e.g., 0.25, 0.5, 1.25, 2.0, 2.5). Non-Excel values are generated via regression.",
-            key=f"{prefix}_custom_lpm_text",
-        )
-        parsed = []
-        for tok in sweep_str.split(","):
-            tok = tok.strip()
-            if not tok:
-                continue
-            try:
-                v = float(tok)
-                if 0.0 <= v <= 2.5:
-                    parsed.append(round(v, 4))
-            except ValueError:
-                pass
-        local_lpms = sorted(set(parsed)) if parsed else sidebar_lpms
-
+    c_type, c_norm, c_lpm = st.columns([1, 0.8, 1.8])
     ctype = c_type.selectbox("Chart type", CHART_TYPES, key=f"{prefix}_bt")
-    normalize = c_norm.checkbox("Normalise Y (0–1)", key=f"{prefix}_bn")
+    normalize = c_norm.toggle("Normalise 0–1", key=f"{prefix}_bn")
+    sweep_str = c_lpm.text_input(
+        "Flow rates to plot (optional)", value="", placeholder="Leave empty to use the sidebar · or e.g. 0.5, 1, 1.5",
+        help="Any values between 0 and 2.5 LPM. Values without a measured sheet are predicted by regression.",
+        key=f"{prefix}_custom_lpm_text")
+    parsed = []
+    for tok in sweep_str.split(","):
+        try:
+            v = float(tok.strip())
+            if 0.0 <= v <= 2.5:
+                parsed.append(round(v, 4))
+        except ValueError:
+            pass
+    local_lpms = sorted(set(parsed)) if parsed else list(sidebar_lpms)
 
     x_opts = [c for c in INDEPENDENT_X_COLS if c in df_scope.columns]
     y_opts = [c for c in DEPENDENT_Y_COLS if c in df_scope.columns]
 
     c4, c5 = st.columns(2)
     xs = c4.multiselect(
-        "X-axis (Independent variables)",
+        "X-axis",
         x_opts,
         default=["Time"],
         format_func=lab,
         key=f"{prefix}_bx",
     )
     ys = c5.multiselect(
-        "Y-axis (Dependent variables + Heat Flux)",
+        "Y-axis (one or more)",
         y_opts,
         default=["Tout_Circular", "Tout_Flat"],
         format_func=lab,
@@ -811,7 +795,7 @@ def custom_builder(
     )
 
     if not (local_lpms and xs and ys):
-        st.info("Select at least one valid LPM (0–2.5), one X variable, and one Y variable.")
+        st.info("Pick at least one X variable and one Y variable.")
         return
 
     # Build data for local_lpms using exact Excel rows or regression interpolation/extrapolation
@@ -832,14 +816,13 @@ def custom_builder(
     show_fig(fig, f"{prefix}_custom_fig")
 
     reg_lpms = [v for v in local_lpms if not any(abs(v - ex) < 1e-4 for ex in EXACT_EXCEL_LPMS)]
-    src_note = (
-        f"Regression-predicted LPM(s): **{', '.join(f'{v:g} lpm' for v in reg_lpms)}**."
-        if reg_lpms
-        else "All selected LPM(s) match measured Excel sheets."
-    )
-    st.caption(
-        f"X = Time / Month / Hour / LPM → values are **{agg.split()[0]}-aggregated**. {src_note}"
-    )
+    st.caption(("Predicted by regression: " + ", ".join(f"{v:g} lpm" for v in reg_lpms) + ". ") if reg_lpms
+               else "All plotted flow rates are measured. ")
+
+
+def custom_builder(*args, **kwargs):
+    with st.expander("🛠️  Build your own chart", expanded=False):
+        _custom_builder_inner(*args, **kwargs)
 
 
 def notes_section(notes_tbl: pd.DataFrame, notes_text: list[str]):
@@ -850,6 +833,17 @@ def notes_section(notes_tbl: pd.DataFrame, notes_text: list[str]):
         st.markdown("**Notes sheet – how the data were generated**")
         for line in notes_text:
             st.caption(line)
+
+
+def context_strip(selected_lpms: list[float], agg: str, scope: pd.DataFrame):
+    """One line that always says WHAT the charts below are showing."""
+    flows = ", ".join(f"{v:g}" for v in selected_lpms)
+    measured = all(any(abs(v - ex) < 1e-4 for ex in EXACT_EXCEL_LPMS) for v in selected_lpms)
+    src = "Measured data" if measured else "Includes regression-predicted flow"
+    st.markdown(
+        f'<div class="ctx"><span>Flow rate <b>{flows} lpm</b></span><span><b>{src}</b></span>'
+        f'<span>Aggregation <b>{"Mean" if agg == "Mean" else "Sum"}</b></span>'
+        f'<span><b>{len(scope):,}</b> rows</span></div>', unsafe_allow_html=True)
 
 
 def render_dashboard(
@@ -866,23 +860,22 @@ def render_dashboard(
     weather_override: pd.DataFrame | None = None,
     extra_expander=None,
 ):
-    """Graph builder → 5 KPI cards → 6 standard charts → expandable table & notes."""
+    """Context strip → KPI cards → standard charts → (collapsed) chart builder → (collapsed) data."""
     if scope.empty:
         st.info("No data available for this selection.")
         return
-    custom_builder(
-        scope, hist, params, selected_lpms, prefix, agg, sort_col, weather_override=weather_override
-    )
-    st.divider()
-    st.subheader("📌 Key Performance Indicators")
+    context_strip(selected_lpms, agg, scope)
+    st.subheader("Key indicators")
     kpi_cards(scope)
-    st.subheader("📈 Standard Charts")
+    st.subheader("Performance charts")
     figs = standard_figures(scope, xcol, agg, sort_col)
     for i in range(0, 6, 2):
         for col, (name, fig) in zip(st.columns(2), figs[i:i + 2]):
             with col:
                 show_fig(fig, f"{prefix}_std_{name}")
-    with st.expander("📋 Filtered data table & Notes parameters"):
+    st.subheader("Explore")
+    custom_builder(scope, hist, params, selected_lpms, prefix, agg, sort_col, weather_override=weather_override)
+    with st.expander("📋  Data table & system constants"):
         show_df(scope.round(4))
         if extra_expander:
             extra_expander()
@@ -893,38 +886,17 @@ def render_dashboard(
 # 5.  FORECAST TAB
 # =============================================================================
 def forecast_tab(hist, params, horizon, selected_lpms, agg, notes_tbl, notes_text):
-    st.markdown(
-        "Model trained on **Sep–Nov**: a **seasonal sinusoid** drives ambient temperature, "
-        "inlet temperature and per-slot heat flux; the **continuous LPM regression model** "
-        "(0.00 – 2.50 LPM) and **Notes-sheet equations** generate the 19-row half-hour structure for every future month."
-    )
-    c1, c2 = st.columns([1, 2])
     if st.session_state.get("_prev_horizon") != int(horizon):
         st.session_state["fc_target_n"] = int(horizon)
         st.session_state["_prev_horizon"] = int(horizon)
 
-    n = int(
-        c1.number_input(
-            "Target future month number n  (1 = December, 7 = June …)",
-            min_value=1,
-            max_value=24,
-            value=int(horizon),
-            step=1,
-            key="fc_target_n",
-        )
-    )
-    view = c2.radio(
-        "View",
-        ["Single predicted month (n)", "All predicted months (cumulative)", "Month-by-month trajectory"],
-        horizontal=True,
-    )
+    c1, c2, c3 = st.columns([1, 2.4, 1])
+    n = int(c1.number_input("Months ahead (n)", min_value=1, max_value=24, value=int(horizon), step=1,
+                            key="fc_target_n", help="1 = December, 7 = June …"))
+    view = c2.radio("View", ["Single month", "All months (cumulative)", "Month-by-month trajectory"], horizontal=True)
     H = max(int(horizon), n)
     fc, diag = run_forecast(hist, params, H, tuple(sorted(selected_lpms)))
     cal = (max(HIST_MONTH_NOS) + n - 1) % 12
-    st.info(
-        f"n = {n} → **{CAL_MONTHS[cal]}**.  Forecast horizon in use: months +1 … +{H} "
-        f"(active LPMs: {', '.join(f'{v:g}' for v in selected_lpms)} LPM)."
-    )
 
     if view.startswith("Single"):
         scope, xcol, tag = fc[fc["Months_Ahead"] == n].copy(), "Time", f"month_{n}"
@@ -933,28 +905,19 @@ def forecast_tab(hist, params, horizon, selected_lpms, agg, notes_tbl, notes_tex
     else:
         scope, xcol, tag = fc.copy(), "Month", f"trajectory_1_to_{H}"
 
+    with c3.popover("⬇️  Download CSV", use_container_width=True):
+        st.download_button("Current view", scope.to_csv(index=False).encode("utf-8"),
+                           file_name=f"solar_forecast_{tag}.csv", mime="text/csv", key="dl_view")
+        st.download_button(f"All months +1…+{H}", fc.to_csv(index=False).encode("utf-8"),
+                           file_name=f"solar_forecast_all_months_1_to_{H}.csv", mime="text/csv", key="dl_all")
+    st.caption(f"Showing **{CAL_MONTHS[cal]}** (n = {n}). Trained on measured Sep–Nov data: a seasonal sinusoid for "
+               "weather plus the continuous flow-rate regression. Efficiency and solar fraction are in %.")
+
     weather_override = (
         scope[["Month", "Month_No", "Months_Ahead", "Time", "Hour", "Tambient", "Tin", "Heat_Flux"]]
         .drop_duplicates()
         .reset_index(drop=True)
     )
-
-    d1, d2, _ = st.columns([1, 1, 2])
-    d1.download_button(
-        "⬇️ Download current view (CSV)",
-        scope.to_csv(index=False).encode("utf-8"),
-        file_name=f"solar_forecast_{tag}.csv",
-        mime="text/csv",
-        key="dl_view",
-    )
-    d2.download_button(
-        f"⬇️ Download all months +1…+{H} (CSV)",
-        fc.to_csv(index=False).encode("utf-8"),
-        file_name=f"solar_forecast_all_months_1_to_{H}.csv",
-        mime="text/csv",
-        key="dl_all",
-    )
-    st.caption("CSV columns match the historical sheets; Efficiency and Solar fraction are in %.")
 
     def model_details():
         st.markdown("**Seasonal model fit (Sep–Nov training data)**")
@@ -998,41 +961,31 @@ def forecast_tab(hist, params, horizon, selected_lpms, agg, notes_tbl, notes_tex
 # =============================================================================
 def main():
     st.set_page_config(page_title="Solar Collector Dashboard", page_icon="☀️", layout="wide")
-    st.markdown(CSS, unsafe_allow_html=True)
-    st.title("☀️ Solar Collector Performance Dashboard")
-    st.caption("Open-loop experimental data · Circular vs Flat collector · continuous LPM regression & forecasting")
 
-    # ---------------- sidebar: data source ------------------------------------------------
-    st.sidebar.header("📁 Data source")
-    up = st.sidebar.file_uploader("Upload workbook (fallback)", type=["xlsx", "xlsm"])
-    data, source = None, ""
-    if up is not None:
-        data, source = up.getvalue(), f"Uploaded file: {up.name}"
-    else:
-        local = find_local_file()
-        if local is not None:
-            data, source = local.read_bytes(), f"Auto-loaded: {local}"
-    if data is None:
-        st.warning(f"`{FILE_NAME}` was not found next to app.py or in your Downloads folder. "
-                   "Please upload it using the sidebar.")
-        st.stop()
+    # ---------------- design selection (light themes) ----------------------------------------
+    design = DEFAULT_DESIGN
     try:
-        df_hist, notes_tbl, notes_text, params = load_data(data)
-    except Exception as e:                                  # noqa: BLE001
-        st.error(f"Could not read the workbook: {e}")
-        st.stop()
-    st.sidebar.success(source)
+        design = int(st.query_params.get("design", DEFAULT_DESIGN)) if SHOW_DESIGN_SWITCHER else DEFAULT_DESIGN
+    except (TypeError, ValueError):
+        pass
+    design = design if design in THEMES else DEFAULT_DESIGN
+    if SHOW_DESIGN_SWITCHER:
+        st.sidebar.header("🎨 Design")
+        design = st.sidebar.selectbox(
+            "Interface theme", list(THEMES), index=list(THEMES).index(design),
+            format_func=lambda k: f"{k} · {THEMES[k]['name']}", key="design_choice",
+            label_visibility="collapsed")
+        st.sidebar.markdown(f'<div class="design-note">{THEMES[design]["tagline"]}</div>', unsafe_allow_html=True)
+    apply_theme(design)
+    st.markdown(ui_themes.theme_css(THEME), unsafe_allow_html=True)
+    st.markdown(ui_themes.hero_html(THEME, design), unsafe_allow_html=True)
 
-    # ---------------- sidebar: continuous LPM toggle & controls --------------------------
-    st.sidebar.header("🎛️ Controls")
-    lpm_control_mode = st.sidebar.toggle(
-        "Continuous LPM Slider (0.00 – 2.50 LPM)",
-        value=True,
-        help="ON: pick any continuous flow rate from 0.00 to 2.50 LPM (non-Excel values predicted via regression). "
-             "OFF: select multiple flow rates (including custom regression LPMs).",
-    )
-
-    if lpm_control_mode:
+    # ---------------- sidebar: flow rate -------------------------------------------------
+    st.sidebar.header("Flow rate")
+    compare = st.sidebar.toggle("Compare several flow rates", value=False,
+                                help="Off: one flow rate, any value 0 – 2.5 LPM (values without a measured sheet are "
+                                     "predicted by regression). On: pick multiple flow rates to overlay.")
+    if not compare:
         c_s1, c_s2 = st.sidebar.columns([2, 1])
         if "sidebar_lpm_val" not in st.session_state:
             st.session_state["sidebar_lpm_val"] = 1.00
@@ -1043,56 +996,63 @@ def main():
         def _sync_from_num():
             st.session_state["sidebar_lpm_val"] = st.session_state["sb_lpm_num"]
 
-        c_s1.slider(
-            "Flow rate (LPM)",
-            min_value=0.00,
-            max_value=2.50,
-            value=float(st.session_state["sidebar_lpm_val"]),
-            step=0.01,
-            key="sb_lpm_slider",
-            on_change=_sync_from_slider,
-        )
-        c_s2.number_input(
-            "Exact",
-            min_value=0.00,
-            max_value=2.50,
-            value=float(st.session_state["sidebar_lpm_val"]),
-            step=0.01,
-            key="sb_lpm_num",
-            on_change=_sync_from_num,
-        )
+        c_s1.slider("LPM", min_value=0.00, max_value=2.50, value=float(st.session_state["sidebar_lpm_val"]),
+                    step=0.01, key="sb_lpm_slider", on_change=_sync_from_slider, label_visibility="collapsed")
+        c_s2.number_input("Exact", min_value=0.00, max_value=2.50, value=float(st.session_state["sidebar_lpm_val"]),
+                          step=0.01, key="sb_lpm_num", on_change=_sync_from_num, label_visibility="collapsed")
         selected_lpms = [round(float(st.session_state["sidebar_lpm_val"]), 4)]
-        is_exact = any(abs(selected_lpms[0] - ex) < 1e-4 for ex in EXACT_EXCEL_LPMS)
-        if is_exact:
-            st.sidebar.caption(f"✅ Using measured Excel sheet for **{selected_lpms[0]:g} LPM**.")
+        if any(abs(selected_lpms[0] - ex) < 1e-4 for ex in EXACT_EXCEL_LPMS):
+            st.sidebar.caption("● Measured data for this flow rate")
         else:
-            st.sidebar.caption(f"🔮 Using regression-predicted data for **{selected_lpms[0]:g} LPM**.")
+            st.sidebar.caption("◌ Predicted by regression (no measured sheet)")
     else:
         preset_lpms = [0.0, 0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 1.75, 2.0, 2.25, 2.5]
         selected_lpms = st.sidebar.multiselect(
-            "Select Flow Rates (0.00 – 2.50 LPM)",
-            options=preset_lpms,
-            default=list(EXACT_EXCEL_LPMS),
-            format_func=lambda v: f"{v:g} lpm" + ("" if v in EXACT_EXCEL_LPMS else " (reg)"),
-        )
+            "Flow rates (LPM)", options=preset_lpms, default=list(EXACT_EXCEL_LPMS),
+            format_func=lambda v: f"{v:g}" + ("" if v in EXACT_EXCEL_LPMS else "  (predicted)"),
+            label_visibility="collapsed")
         if not selected_lpms:
             st.warning("Select at least one flow rate in the sidebar.")
             st.stop()
 
-    agg_label = st.sidebar.radio("Aggregate values by", ["Mean (Average)", "Sum (Cumulative)"])
+    st.sidebar.header("Display")
+    agg_label = st.sidebar.radio("Aggregate values by", ["Mean", "Sum"], horizontal=True,
+                                 help="How half-hourly readings are combined when grouped by month or hour.")
     agg = "Sum" if agg_label.startswith("Sum") else "Mean"
-    horizon = st.sidebar.slider("Forecast: months ahead", 1, 12, 6)
+    horizon = st.sidebar.slider("Forecast horizon (months)", 1, 12, 6)
+
+    # ---------------- sidebar: data source (tucked away) -----------------------------------
+    st.sidebar.header("Data")
+    with st.sidebar.expander("Workbook", expanded=False):
+        up = st.file_uploader("Upload a different workbook", type=["xlsx", "xlsm"])
+    data, src_name = None, ""
+    if up is not None:
+        data, src_name = up.getvalue(), up.name
+    else:
+        local = find_local_file()
+        if local is not None:
+            data, src_name = local.read_bytes(), local.name
+    if data is None:
+        st.warning(f"`{FILE_NAME}` was not found next to app.py or in your Downloads folder. "
+                   "Open **Data → Workbook** in the sidebar and upload it.")
+        st.stop()
+    try:
+        df_hist, notes_tbl, notes_text, params = load_data(data)
+    except Exception as e:                                  # noqa: BLE001
+        st.error(f"Could not read the workbook: {e}")
+        st.stop()
+    st.sidebar.caption(f"✓ {src_name}")
 
     # Assemble active dataset for selected LPM(s) (Excel where available, Regression otherwise)
     df_active = build_dataset_for_lpms(df_hist, params, selected_lpms)
 
     # ---------------- tabs ----------------------------------------------------------------
     tabs = st.tabs([
-        "All 3 Months (Cumulative)",
+        "All months",
         "September",
         "October",
         "November",
-        f"Future Forecast (+{horizon} Months)",
+        f"Forecast  (+{horizon} mo)",
     ])
     scopes = [
         ("all", df_active),
